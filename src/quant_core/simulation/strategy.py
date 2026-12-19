@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from quant_core.accounting.lots import PositionLot
-from quant_core.simulation.clock import MarketEvent, MarketPhase
+from quant_core.simulation.clock import DecisionEvent, MarketPhase
 from quant_core.simulation.order_queue import OrderRequest, QueuedOrder
 
 
@@ -33,7 +33,7 @@ class CommittedFill:
 
 @dataclass(frozen=True)
 class StrategyContext:
-    event: MarketEvent
+    event: DecisionEvent
     account: AccountSnapshot
     known_closes: pd.DataFrame
     open_orders: tuple[QueuedOrder, ...]

@@ -1,5 +1,12 @@
 from .backtest_result import BacktestResult
-from .clock import MarketEvent, MarketPhase, MarketSession, SimulationClock
+from .clock import (
+    DecisionEvent,
+    MarketEvent,
+    MarketPhase,
+    MarketSession,
+    SessionSchedule,
+    SimulationClock,
+)
 from .execution_model import ExecutionEvent, PriceExecutionModel
 from .feature_strategy import (
     FeatureDecisionView,
@@ -21,6 +28,7 @@ __all__ = [
     "AccountSnapshot",
     "BacktestResult",
     "CommittedFill",
+    "DecisionEvent",
     "ExecutionEvent",
     "FeatureDecisionView",
     "FeatureInputs",
@@ -35,6 +43,7 @@ __all__ = [
     "PortfolioSimulator",
     "PriceExecutionModel",
     "QueuedOrder",
+    "SessionSchedule",
     "SimulationClock",
     "Strategy",
     "StrategyContext",

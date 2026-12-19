@@ -13,7 +13,12 @@ from quant_core.accounting.lots import LotSellability
 from quant_core.accounting.tax import AnnualCapitalGainsTaxEngine, CapitalGainsTaxPolicy
 from quant_core.accounting.tax_management import TaxManagementMixin
 from quant_core.simulation.backtest_result import BacktestResult
-from quant_core.simulation.clock import MarketEvent, MarketPhase, SimulationClock
+from quant_core.simulation.clock import (
+    DecisionEvent,
+    MarketEvent,
+    MarketPhase,
+    SimulationClock,
+)
 from quant_core.simulation.event_records import EventRecords
 from quant_core.simulation.execution_model import ExecutionEvent, PriceExecutionModel
 from quant_core.simulation.order_queue import OrderQueue, OrderSide
@@ -227,7 +232,7 @@ class PortfolioSimulator(TaxManagementMixin):
                 if event.phase not in strategy.subscriptions():
                     continue
                 context = StrategyContext(
-                    event=event,
+                    event=DecisionEvent.from_market_event(event),
                     account=self._account_snapshot(ledger, last_prices),
                     known_closes=known_closes.copy(),
                     known_signal_closes=known_signal_closes.copy(),

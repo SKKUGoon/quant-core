@@ -136,6 +136,35 @@ class MarketEvent:
     session: MarketSession
 
 
+@dataclass(frozen=True, slots=True)
+class SessionSchedule:
+    open_at: pd.Timestamp
+    close_at: pd.Timestamp
+    currency: str
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionEvent:
+    """Expose session timing to strategies without carrying unobserved prices."""
+
+    sequence: int
+    time: pd.Timestamp
+    phase: MarketPhase
+    session: SessionSchedule
+
+    @classmethod
+    def from_market_event(cls, event: MarketEvent) -> DecisionEvent:
+        session = event.session
+        return cls(
+            sequence=event.sequence,
+            time=event.time,
+            phase=event.phase,
+            session=SessionSchedule(
+                session.open_at, session.close_at, session.currency
+            ),
+        )
+
+
 class SimulationClock:
     def __init__(
         self,
