@@ -1,0 +1,25 @@
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[project]
+name = "quant-core"
+version = "0.1.0"
+description = "Point-in-time features, portfolio simulation, accounting and performance"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.4.4,<3",
+    "pandas>=3.0.2,<4",
+    "pydantic>=2.13,<3",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.3.4,<4"]
+parquet = ["pyarrow>=24.0.0"]
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff>=0.15", "psycopg[binary]>=3.3.4,<4", "pyarrow>=24.0.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
