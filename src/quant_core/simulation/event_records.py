@@ -8,7 +8,11 @@ import pandas as pd
 
 from quant_core.simulation.execution_model import ExecutionEvent
 from quant_core.simulation.order_queue import QueuedOrder
-from quant_core.simulation.strategy import AccountSnapshot, StrategyDecision
+from quant_core.simulation.strategy import (
+    AccountSnapshot,
+    CommittedFill,
+    StrategyDecision,
+)
 
 
 @dataclass
@@ -20,6 +24,8 @@ class EventRecords:
     tax: list[dict[str, object]] = field(default_factory=list)
     cash_flows: list[dict[str, object]] = field(default_factory=list)
     dividends: list[dict[str, object]] = field(default_factory=list)
+
+    committed_fills: list[CommittedFill] = field(default_factory=list, init=False)
 
     def record_decision(
         self,
@@ -65,6 +71,22 @@ class EventRecords:
     ) -> None:
         for event, order in zip(events, orders, strict=True):
             fill = event.fill
+            metadata = (
+                dict(order.request.metadata or {})
+                if fill is None
+                else dict(fill.metadata)
+            )
+            if fill is not None:
+                self.committed_fills.append(
+                    CommittedFill(
+                        str(event.execution_id),
+                        str(order.request.asset),
+                        float(fill.quantity),
+                        float(fill.price),
+                        float(fill.fee),
+                        metadata,
+                    )
+                )
             self.executions.append(
                 {
                     "time": time,
@@ -76,9 +98,7 @@ class EventRecords:
                     "quantity": 0.0 if fill is None else fill.quantity,
                     "price": None if fill is None else fill.price,
                     "fee": 0.0 if fill is None else fill.fee,
-                    "metadata": dict(order.request.metadata or {})
-                    if fill is None
-                    else dict(fill.metadata),
+                    "metadata": metadata,
                     "lot_id": order.request.lot_id if fill is None else fill.lot_id,
                     "rejection_reason": event.rejection_reason,
                 }

@@ -92,11 +92,13 @@ class QueuedOrder:
 class OrderQueue:
     def __init__(self) -> None:
         self._orders: dict[str, QueuedOrder] = {}
+        self._open_ids: dict[str, None] = {}
         self._applied_execution_ids: set[str] = set()
 
     def copy_for_settlement(self) -> OrderQueue:
         # Settlement replaces frozen order records and only mutates these containers.
         pending = OrderQueue()
+        pending._open_ids = self._open_ids.copy()
         pending._orders = self._orders.copy()
         pending._applied_execution_ids = self._applied_execution_ids.copy()
         return pending
@@ -117,6 +119,7 @@ class OrderQueue:
             for position, request in enumerate(requests)
         )
         for order in created:
+            self._open_ids[order.order_id] = None
             self._orders[order.order_id] = order
         return created
 
@@ -125,9 +128,8 @@ class OrderQueue:
     ) -> tuple[QueuedOrder, ...]:
         return tuple(
             order
-            for order in self._orders.values()
-            if order.status in (OrderStatus.QUEUED, OrderStatus.PARTIALLY_FILLED)
-            and order.request.execution_phase == phase
+            for order in self._open_orders()
+            if order.request.execution_phase == phase
             and order.request.eligible_at <= time
             and (order.request.expires_at is None or time <= order.request.expires_at)
         )
@@ -138,6 +140,7 @@ class OrderQueue:
             raise ValueError("Only open orders can be cancelled")
         updated = replace(order, status=OrderStatus.CANCELLED)
         self._orders[order_id] = updated
+        del self._open_ids[order_id]
         return updated
 
     def apply_execution_event(
@@ -173,19 +176,18 @@ class OrderQueue:
                 else OrderStatus.PARTIALLY_FILLED,
             )
         self._orders[order_id] = updated
+        if updated.status != OrderStatus.PARTIALLY_FILLED:
+            del self._open_ids[order_id]
         self._applied_execution_ids.add(execution_id)
         return updated
 
     def expire_orders(self, time: pd.Timestamp) -> tuple[QueuedOrder, ...]:
         expired = []
-        for order in self._orders.values():
-            if (
-                order.status in (OrderStatus.QUEUED, OrderStatus.PARTIALLY_FILLED)
-                and order.request.expires_at is not None
-                and time > order.request.expires_at
-            ):
+        for order in self._open_orders():
+            if order.request.expires_at is not None and time > order.request.expires_at:
                 updated = replace(order, status=OrderStatus.EXPIRED)
                 self._orders[order.order_id] = updated
+                del self._open_ids[order.order_id]
                 expired.append(updated)
         return tuple(expired)
 
@@ -215,14 +217,12 @@ class OrderQueue:
             adjusted.append(updated)
         return tuple(adjusted)
 
+    def _open_orders(self) -> tuple[QueuedOrder, ...]:
+        # Snapshot keys in submission order before expiry changes the active set.
+        return tuple(self._orders[key] for key in self._open_ids)
+
     def snapshot_open_orders(self) -> tuple[QueuedOrder, ...]:
-        return deepcopy(
-            tuple(
-                order
-                for order in self._orders.values()
-                if order.status in (OrderStatus.QUEUED, OrderStatus.PARTIALLY_FILLED)
-            )
-        )
+        return deepcopy(self._open_orders())
 
     def all_orders(self) -> tuple[QueuedOrder, ...]:
         return tuple(self._orders.values())

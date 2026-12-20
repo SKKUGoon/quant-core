@@ -25,7 +25,17 @@ class LotOrderScenario(Strategy):
 
     def decide(self, context: StrategyContext) -> StrategyDecision:
         day = context.event.time.day
+        if day == 1:
+            assert not context.committed_fills
+        if day == 2:
+            assert [fill.quantity for fill in context.committed_fills] == [4, 6]
+            self.first_fills = context.committed_fills
         if day == 3:
+            assert len(self.first_fills) == 2
+            assert context.committed_fills[:2] == self.first_fills
+            assert len({fill.execution_id for fill in context.committed_fills}) == len(
+                context.committed_fills
+            )
             assert all(fill.quantity != 0 for fill in context.committed_fills)
             return StrategyDecision()
         orders = (

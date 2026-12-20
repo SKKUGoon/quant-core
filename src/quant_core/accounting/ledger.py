@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -49,6 +50,17 @@ class PortfolioLedger:
         self._accrued_ids: set[str] = set()
         self._split_sessions: set[pd.Timestamp] = set()
         self.dividend_payments: list[dict[str, object]] = []
+
+    def _copy_for_settlement(self) -> PortfolioLedger:
+        # Settlement only appends to these journals. Isolate the lists and all
+        # mutable balances, but avoid recursively copying finalized rows.
+        return deepcopy(
+            self,
+            {
+                id(self.lot_transactions): self.lot_transactions.copy(),
+                id(self.dividend_payments): self.dividend_payments.copy(),
+            },
+        )
 
     @property
     def holdings(self) -> pd.Series:

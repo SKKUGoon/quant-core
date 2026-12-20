@@ -24,7 +24,6 @@ from quant_core.simulation.execution_model import ExecutionEvent, PriceExecution
 from quant_core.simulation.order_queue import OrderQueue, OrderSide
 from quant_core.simulation.strategy import (
     AccountSnapshot,
-    CommittedFill,
     Strategy,
     StrategyContext,
 )
@@ -133,7 +132,7 @@ class PortfolioSimulator(TaxManagementMixin):
             else self.initial_known_closes.copy()
         )
         known_signal_closes = (
-            known_closes.copy()
+            known_closes
             if self.initial_signal_closes is None
             else self.initial_signal_closes.copy()
         )
@@ -143,6 +142,12 @@ class PortfolioSimulator(TaxManagementMixin):
             paid_dividend_amount = 0.0
             paid_dividends_by_asset: dict[str, float] = {}
             if event.phase == MarketPhase.PRE_OPEN_DECISION:
+                # Separate signal history before any split that treats the two prices differently.
+                if (
+                    known_signal_closes is known_closes
+                    and event.session.signal_closes is not None
+                ):
+                    known_signal_closes = known_closes.copy()
                 for asset, factor in event.session.split_factors.items():
                     if factor == 1:
                         continue
@@ -150,7 +155,10 @@ class PortfolioSimulator(TaxManagementMixin):
                     records.record_orders(event.time, adjusted)
                     if asset in known_closes:
                         known_closes[asset] = known_closes[asset] / factor
-                        if event.session.signal_closes is None:
+                        if (
+                            known_signal_closes is not known_closes
+                            and event.session.signal_closes is None
+                        ):
                             known_signal_closes[asset] = (
                                 known_signal_closes[asset] / factor
                             )
@@ -174,9 +182,9 @@ class PortfolioSimulator(TaxManagementMixin):
                 paid_dividends = ledger.pay_due_dividends(event.time)
                 paid_dividend_amount = float(paid_dividends.sum())
                 paid_dividends_by_asset = paid_dividends.to_dict()
-                if paid_dividends.sum() > 0:
+                if paid_dividend_amount > 0:
                     records.dividends.append(
-                        {"time": event.time, "paid": float(paid_dividends.sum())}
+                        {"time": event.time, "paid": paid_dividend_amount}
                     )
                 if event.session.external_cash_flow:
                     ledger.deposit_cash(event.session.external_cash_flow)
@@ -223,11 +231,12 @@ class PortfolioSimulator(TaxManagementMixin):
                     ledger.mark_lot_high_water(last_prices)
             if event.phase == MarketPhase.POST_CLOSE_DECISION:
                 known_closes.loc[event.time, :] = pd.Series(event.session.close_prices)
-                known_signal_closes.loc[event.time, :] = pd.Series(
-                    event.session.close_prices
-                    if event.session.signal_closes is None
-                    else event.session.signal_closes
-                )
+                if known_signal_closes is not known_closes:
+                    known_signal_closes.loc[event.time, :] = pd.Series(
+                        event.session.close_prices
+                        if event.session.signal_closes is None
+                        else event.session.signal_closes
+                    )
             for strategy_index, strategy in enumerate(strategies):
                 if event.phase not in strategy.subscriptions():
                     continue
@@ -239,18 +248,7 @@ class PortfolioSimulator(TaxManagementMixin):
                     open_orders=queue.snapshot_open_orders(),
                     paid_dividends=paid_dividend_amount,
                     paid_dividends_by_asset=paid_dividends_by_asset,
-                    committed_fills=tuple(
-                        CommittedFill(
-                            str(fill["execution_id"]),
-                            str(fill["asset"]),
-                            float(fill["quantity"]),
-                            float(fill["price"]),
-                            float(fill["fee"]),
-                            fill["metadata"],
-                        )
-                        for fill in records.executions
-                        if fill["price"] is not None
-                    ),
+                    committed_fills=tuple(records.committed_fills),
                 )
                 decision = strategy.decide(context)
                 decision_id = f"decision-{event.sequence}-{strategy_index}"
@@ -328,7 +326,7 @@ class PortfolioSimulator(TaxManagementMixin):
                 event, (order,), self._account_snapshot(next_ledger, prices)
             )
             if proposed and next_queue is queue:
-                next_ledger = deepcopy(ledger)
+                next_ledger = ledger._copy_for_settlement()
                 next_queue = queue.copy_for_settlement()
                 next_tax = deepcopy(tax)
             for item in proposed:
